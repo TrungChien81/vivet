@@ -49,7 +49,7 @@ def normalize_links(soup: BeautifulSoup, article_url: str) -> None:
         if target.name == "a":
             heading = target.find_parent(HEADINGS) or target.find_next(HEADINGS)
         if heading:
-            slug = heading.get_text(strip=True).lower()
+            slug = heading.get_text().strip().lower()
             slug = re.sub(r"[^\w\s-]", "", slug)
             for key in ("name", "id"):
                 if target.get(key):
@@ -74,7 +74,9 @@ def normalize_links(soup: BeautifulSoup, article_url: str) -> None:
 def html_to_markdown(html_content: str, article_url: str = "") -> str:
     """Clean article HTML and convert it to Markdown with ATX headings."""
     soup = BeautifulSoup(html_content, "html.parser")
-    for element in soup.select("script, style, template"):
+    for element in soup.select(
+        "script, style, template, .advertisement, .ad-banner"
+    ):
         element.decompose()
 
     for nav in soup.select("nav, [role=navigation]"):

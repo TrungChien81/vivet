@@ -8,7 +8,32 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import main
+import scraper
 import uploader
+
+
+class ScraperTests(unittest.TestCase):
+    def test_removes_ads_but_keeps_article_content(self):
+        html = (
+            '<div class="advertisement">Sponsored message</div>'
+            '<aside class="ad-banner">Buy now</aside>'
+            '<h2>Advertising settings</h2><p>Keep these steps.</p>'
+        )
+        result = scraper.html_to_markdown(html)
+        self.assertNotIn("Sponsored message", result)
+        self.assertNotIn("Buy now", result)
+        self.assertIn("## Advertising settings", result)
+        self.assertIn("Keep these steps.", result)
+
+    def test_anchors_keep_word_boundaries_around_inline_tags(self):
+        html = (
+            '<a href="#step">Go</a><a href="#brand">Brand</a>'
+            '<h2 id="step">Use <em>this</em> tool</h2>'
+            '<a name="brand"></a><h3>Opti<strong>Signs</strong> setup</h3>'
+        )
+        result = scraper.html_to_markdown(html)
+        self.assertIn("[Go](#use-this-tool)", result)
+        self.assertIn("[Brand](#optisigns-setup)", result)
 
 
 class SyncTests(unittest.TestCase):
