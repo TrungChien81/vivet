@@ -1,0 +1,4 @@
+Read-only audit | Store: vivet-knowledge-base
+Verified files: 30 | Newly indexed: 0 | Skipped: 30
+Newly indexed chunks observed (lower bound): 0
+Searchable chunks observed across 30 files (lower bound): 214
