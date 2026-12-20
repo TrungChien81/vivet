@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.sample
+.venv/
+__pycache__/
+*.pyc
+Vivet - Phase *.docx
+Vivet - Phase *.pdf
