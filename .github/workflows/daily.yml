@@ -1,0 +1,30 @@
+name: Vivet daily sync
+
+on:
+  schedule:
+    - cron: "17 0 * * *"  # 07:17 Vietnam time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vivet-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t vivet .
+      - name: Test sync logic offline
+        run: docker run --rm --network none -v "$PWD/test_sync.py:/app/test_sync.py:ro" vivet python -m unittest -v
+      - name: Scrape and sync
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: docker run --rm -e OPENAI_API_KEY vivet
