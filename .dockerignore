@@ -4,3 +4,5 @@
 !uploader.py
 !requirements.txt
 !Dockerfile
+!ask.py
+!docs/system-prompt.txt
