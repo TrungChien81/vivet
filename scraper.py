@@ -1,3 +1,4 @@
+import os
 import re
 from html import unescape
 from pathlib import Path
@@ -10,11 +11,11 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 BASE_URL = "https://support.optisigns.com/api/v2/help_center/en-us/articles"
-URL = f"{BASE_URL}.json"
+URL = f"{BASE_URL}.json?page[size]=100"
 YOUTUBE_ID = 360051014713
 GUIDE_URL = f"{BASE_URL}/{YOUTUBE_ID}.json"
 OUTPUT_DIR = Path("articles")
-DEFAULT_LIMIT = 30
+MIN_ARTICLES = 30
 HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"]
 
 
@@ -34,9 +35,12 @@ def fetch_articles(session: requests.Session, url: str) -> tuple[list, str | Non
             raise ValueError("Unexpected YouTube article ID")
         return [guide], URL
 
-    if data["page"] >= data["page_count"]:
+    if not data["meta"]["has_more"]:
         return data["articles"], None
-    return data["articles"], data["next_page"]
+    next_url = data["links"]["next"]
+    if not next_url:
+        raise ValueError("Zendesk did not provide the next page")
+    return data["articles"], next_url
 
 
 def normalize_links(soup: BeautifulSoup, article_url: str) -> None:
@@ -119,10 +123,13 @@ Updated At: {article['updated_at']}
     return file_path
 
 
-def main(limit: int = DEFAULT_LIMIT) -> list[Path]:
-    """Save unique English articles and fail if the target is incomplete."""
-    if limit < 1:
-        raise SystemExit("The article limit must be positive.")
+def main(limit: int | None = None) -> list[Path]:
+    """Follow every page unless an explicit sample size is requested."""
+    if limit is None:
+        configured_limit = os.getenv("ARTICLE_LIMIT", "").strip()
+        limit = int(configured_limit) if configured_limit else None
+    if limit is not None and limit < MIN_ARTICLES:
+        raise ValueError(f"Use at least {MIN_ARTICLES} articles.")
 
     retries = Retry(
         total=3,
@@ -134,11 +141,12 @@ def main(limit: int = DEFAULT_LIMIT) -> list[Path]:
     saved_ids = set()
     visited = set()
     fetched = skipped = failed = 0
-    url = GUIDE_URL
+    # Only a limited sample might stop before it reaches the guide.
+    url = GUIDE_URL if limit is not None else URL
 
     with requests.Session() as session:
         session.mount("https://", HTTPAdapter(max_retries=retries))
-        while url and len(saved_ids) < limit:
+        while url and (limit is None or len(saved_ids) < limit):
             if url in visited:
                 print("Repeated Zendesk page URL")
                 failed += 1
@@ -183,11 +191,11 @@ def main(limit: int = DEFAULT_LIMIT) -> list[Path]:
 
     youtube = YOUTUBE_ID in saved_ids
     print(
-        f"Fetched: {fetched} | Saved: {len(saved_ids)}/{limit} | "
+        f"Fetched: {fetched} | Saved: {len(saved_ids)} | "
         f"Skipped: {skipped} | Failed: {failed} | YouTube: {youtube}"
     )
-    if len(saved_ids) < limit or not youtube:
-        raise SystemExit("Incomplete collection: check count and YouTube guide.")
+    if failed or len(saved_ids) < (limit or MIN_ARTICLES) or not youtube:
+        raise SystemExit("Incomplete collection: check failures, count and YouTube guide.")
     return paths
 
 

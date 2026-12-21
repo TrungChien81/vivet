@@ -2,17 +2,19 @@
 
 import hashlib
 import os
+import re
 import time
 from pathlib import Path
 
 import requests
 from dotenv import dotenv_values
 
-from scraper import YOUTUBE_ID
+from scraper import MIN_ARTICLES, YOUTUBE_ID
 
 ROOT = Path(__file__).resolve().parent
 API = "https://api.openai.com/v1"
 STORE_NAME = "vivet-knowledge-base"
+BATCH_SIZE = 25
 
 
 def request(session, method, path, **kwargs):
@@ -20,17 +22,25 @@ def request(session, method, path, **kwargs):
     response = session.request(method, API + path, timeout=45, **kwargs)
     if not response.ok:
         error = response.json().get("error", {})
-        raise RuntimeError(
-            f"{method} {path}: HTTP {response.status_code} "
-            f"({error.get('code') or error.get('type')})"
-        )
+        code = error.get("code") or error.get("type")
+        message = f"{method} {path}: HTTP {response.status_code} ({code})"
+        if code == "rate_limit_exceeded":
+            delay = response.headers.get("Retry-After", "")
+            match = re.search(r"try again in ([0-9.hms]+[hms])", error.get("message") or "", re.I)
+            if delay.isdigit():
+                message += f". Retry after {delay} seconds."
+            elif match:
+                message += f". Retry after {match.group(1)}."
+            else:
+                message += ". Check your OpenAI project limits before retrying."
+        raise RuntimeError(message)
     return response.json()
 
 
 def list_items(session, path):
     """Read all pages of an OpenAI list endpoint."""
     items = []
-    params = {"limit": 100}
+    params = {"limit": 100, "order": "asc"}
     while True:
         page = request(session, "GET", path, params=params)
         items.extend(page["data"])
@@ -50,8 +60,6 @@ def get_store(session):
 
 def index_batch(session, store_id, paths):
     """Upload local files, then ask OpenAI to index the batch."""
-    if not paths:
-        return
     files = []
     for path in paths:
         with path.open("rb") as source:
@@ -68,16 +76,25 @@ def index_batch(session, store_id, paths):
         })
 
     endpoint = f"/vector_stores/{store_id}/file_batches"
-    batch = request(session, "POST", endpoint, json={"files": files})
-    deadline = time.monotonic() + 300
-    while batch["status"] == "in_progress":
+    request(session, "POST", endpoint, json={"files": files})
+
+
+def wait_for_indexing(session, store_id):
+    """Wait for this store, including work submitted by an interrupted run."""
+    deadline = time.monotonic() + 1800
+    last_count = None
+    while True:
+        store = request(session, "GET", f"/vector_stores/{store_id}")
+        counts = store["file_counts"]
+        remaining = counts["in_progress"]
+        if not remaining:
+            return counts["total"]
+        if remaining != last_count:
+            print(f"Indexing: {remaining} pending, {counts['completed']} ready", flush=True)
+            last_count = remaining
         if time.monotonic() >= deadline:
-            raise RuntimeError("Indexing timed out. Check the store before retrying.")
-        time.sleep(3)
-        batch = request(session, "GET", f"{endpoint}/{batch['id']}")
-    print("Batch:", batch["file_counts"], flush=True)
-    if batch["status"] != "completed" or batch["file_counts"]["failed"]:
-        raise RuntimeError(f"Indexing failed: {batch['status']}")
+            raise RuntimeError("Indexing still in progress. Retry after it finishes.")
+        time.sleep(20)
 
 
 def count_searchable_chunks(session, store_id, article_id):
@@ -139,16 +156,22 @@ def checksum(text: str) -> str:
     return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
 
 
-def read_versions(session, endpoint, wanted):
-    """Group indexed files by article ID and backfill legacy hashes once."""
+def read_versions(session, store_id, wanted):
+    """Verify the listing before deciding which articles need uploads."""
+    endpoint = f"/vector_stores/{store_id}/files"
+    expected = wait_for_indexing(session, store_id)
+    items = list_items(session, endpoint)
+    if len({item["id"] for item in items}) != expected:
+        raise RuntimeError("Incomplete vector store listing. Retry later.")
     versions = {}
-    for item in list_items(session, endpoint):
+    for item in items:
+        # OpenAI may not populate attributes until indexing completes.
+        if item["status"] == "in_progress":
+            raise RuntimeError("Still indexing. Retry later.")
         attrs = item.get("attributes") or {}
         article_id = attrs.get("article_id")
         if article_id not in wanted:
             continue
-        if item["status"] == "in_progress":
-            raise RuntimeError(f"Still indexing {article_id}. Retry later.")
         if item["status"] != "completed":
             continue
 
@@ -172,7 +195,7 @@ def sync_articles(paths, key, audit=False):
         session.headers["Authorization"] = f"Bearer {key}"
         store_id = get_store(session)
         endpoint = f"/vector_stores/{store_id}/files"
-        versions = read_versions(session, endpoint, hashes)
+        versions = read_versions(session, store_id, hashes)
         pending = [
             p for p in paths
             if hashes[p.stem] not in versions.get(p.stem, {}).values()
@@ -183,8 +206,11 @@ def sync_articles(paths, key, audit=False):
         print(f"Plan: added={added} updated={updated} skipped={skipped}", flush=True)
 
         if pending:
-            index_batch(session, store_id, pending)
-            versions = read_versions(session, endpoint, hashes)
+            for start in range(0, len(pending), BATCH_SIZE):
+                group = pending[start:start + BATCH_SIZE]
+                index_batch(session, store_id, group)
+                print(f"Submitted {start + len(group)}/{len(pending)}", flush=True)
+            versions = read_versions(session, store_id, hashes)
 
         # Also recover from an interrupted run that left two completed copies.
         for article_id, digest in hashes.items():
@@ -209,7 +235,7 @@ def main(pilot_only: bool = False, audit: bool = False):
     if not pilot_only:
         paths.extend(p for p in sorted(folder.glob("*.md"))
                      if p.stem.isdigit() and p != guide)
-    if not guide.is_file() or (not pilot_only and len(paths) < 30):
+    if not guide.is_file() or (not pilot_only and len(paths) < MIN_ARTICLES):
         raise SystemExit("Check local articles and the YouTube guide first.")
     sync_articles(paths, api_key(), audit)
 
