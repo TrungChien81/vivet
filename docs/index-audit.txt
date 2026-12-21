@@ -1,4 +1,17 @@
-Read-only audit | Store: vivet-knowledge-base
-Verified files: 30 | Newly indexed: 0 | Skipped: 30
-Newly indexed chunks observed (lower bound): 0
-Searchable chunks observed across 30 files (lower bound): 214
+Vivet | vivet-knowledge-base | 2026-12-21
+
+Verified English articles: 399
+Previously indexed and unchanged: 30
+Newly indexed across the resumed sync: 369 (50 + 319)
+Full rerun: added=0 updated=0 skipped=399
+https://github.com/TrungChien81/vivet/actions/runs/50778782898
+
+Searchable chunks observed by article ID (lower bounds)
+- Previous audit of 30 unchanged files: 214
+- Separate check of the first 50 additions: 270
+- Remaining 319 additions, measured during sync: 1064
+Total across the three non-overlapping groups: 1548
+
+The checks count distinct text results per file for the query OptiSigns,
+up to 50 hits per file. These are not exact provider embedding counts.
+An unchanged run reports zero newly indexed chunks.

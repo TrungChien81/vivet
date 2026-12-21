@@ -23,7 +23,7 @@ For a local scrape without OpenAI, run `python scraper.py`. To test a smaller sy
 
 ## Daily job
 
-[GitHub Actions logs](https://github.com/TrungChien81/vivet/actions/workflows/daily.yml) · [Sample run (30 articles)](docs/last-run.txt)
+[GitHub Actions logs](https://github.com/TrungChien81/vivet/actions/workflows/daily.yml) · [Full sync log](docs/last-run.txt)
 
 Set the GitHub Actions secret `OPENAI_API_KEY`. The workflow runs daily at 00:17 UTC (07:17 Vietnam) or manually via **Run workflow**. Each run compares SHA-256 hashes of Markdown with normalized line endings against vector store file attributes. It submits changes in groups of 25 and checks the indexed hashes before detaching superseded copies. Reruns wait for pending files and skip completed versions. Original Files API objects are retained. Logs show added, updated and skipped counts.
 

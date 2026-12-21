@@ -1,12 +1,11 @@
-https://github.com/TrungChien81/vivet/actions/runs/50692414718
-Commit: 9ca1dd11396a4f45afa1b74fcdfa2db8f1f29381
+https://github.com/TrungChien81/vivet/actions/runs/50778782898
+Commit: b15e81028820f65a6bc1319344c64ff6d9549155
 Trigger: workflow_dispatch
 Conclusion: success
 
-Scrape and sync (UTC)
-2026-12-20T23:05:38.0570782Z Started: 2026-12-20T23:05:38.056548+00:00
-2026-12-20T23:05:39.6119948Z Fetched: 30 | Saved: 30/30 | Skipped: 0 | Failed: 0 | YouTube: True
-2026-12-20T23:05:40.3256993Z Plan: added=0 updated=0 skipped=30
-2026-12-20T23:05:40.3257779Z Verified files: 30 | Newly indexed: 0 | Skipped: 30
-2026-12-20T23:05:40.3258455Z Newly indexed chunks observed (lower bound): 0
-2026-12-20T23:05:40.3259052Z Sync complete: added=0 updated=0 skipped=30
+2026-12-21T10:18:53.6549948Z Fetched: 399 | Saved: 399 | Skipped: 0 | Failed: 0 | YouTube: True
+2026-12-21T10:18:54.1488521Z Indexing: 1 pending, 398 ready
+2026-12-21T10:22:39.5433366Z Plan: added=0 updated=0 skipped=399
+2026-12-21T10:22:39.5434271Z Verified files: 399 | Newly indexed: 0 | Skipped: 399
+2026-12-21T10:22:39.5434785Z Newly indexed chunks observed (lower bound): 0
+2026-12-21T10:22:39.5435286Z Sync complete: added=0 updated=0 skipped=399
